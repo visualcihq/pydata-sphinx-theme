@@ -1,0 +1,40 @@
+# Builds the docs and sends screenshots of the kitchen-sink pages and the
+# search dialog, in light and dark mode, to VisualCI, which compares each one
+# with the approved version and shows what changed for review.
+name: VisualCI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    env:
+      VISUALCI_OUT: ${{ github.workspace }}/visualci-out
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/set-dev-env
+        with:
+          python-version: "3.14"
+          pandoc: true
+          graphviz: true
+      - run: python -Im tox run -e compile-assets,i18n-compile,py314-docs
+      - run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - run: python tests/visualci/screenshots.py
+      - run: ls visualci-out | wc -l
+      - uses: DocSpring/visualci/clients/github-action@v0.2.32
+        with:
+          token: ${{ secrets.VISUALCI_TOKEN }}
+          upload: visualci-out
